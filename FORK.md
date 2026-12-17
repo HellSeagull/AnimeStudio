@@ -39,9 +39,20 @@ AnimeStudio.CLI.exe <input file or folder> <output folder> --game <BH3|SR> [opti
 Export pictures (PNG is the default conversion, set by `convertType` in `AnimeStudio.CLI.dll.config`):
 
 ```
-AnimeStudio.CLI.exe "<BH3 game folder>" out\bh3 --game BH3 --types Texture2D Sprite --group_assets ByContainer
-AnimeStudio.CLI.exe "<StarRail game folder>" out\sr --game SR --types Texture2D Sprite --group_assets ByContainer
+AnimeStudio.CLI.exe "<HI3 install>\BH3_Data\StreamingAssets\Asb\pc" out\bh3 --game BH3 --types Texture2D Sprite --group_assets ByContainer
+AnimeStudio.CLI.exe "<HSR install>\StarRail_Data\StreamingAssets\Asb\Windows" out\sr --game SR --types Texture2D Sprite --group_assets ByContainer
 ```
+
+Where the bundles are (the HoYoPlay launcher installs under `C:\Program Files\HoYoPlay\games\` by default, in
+`Honkai Impact 3rd game` and `Star Rail Games`):
+
+| Game | Folder (relative to the install) | Content |
+|---|---|---|
+| HI3 | `BH3_Data\StreamingAssets\Asb\pc` | 845 files, about 34 GB. The `.wmv` files are Unity bundles with a disguised extension. |
+| HSR | `StarRail_Data\StreamingAssets\Asb\Windows` | about 9900 `.block` files, about 60 GB. |
+| HSR | `StarRail_Data\Persistent\Asb\Windows` | Hotfix bundles, small (16 files, about 170 MB). Untested. |
+
+Point the CLI at these folders, not at the whole install (the other `StreamingAssets` folders are audio / video).
 
 - `--types` accepts `Texture2D Sprite` or `Texture2D,Sprite`. `Type:Parse` / `Type:Export` / `Type:Both` sets
   the flags per type.
@@ -54,8 +65,8 @@ AnimeStudio.CLI.exe "<StarRail game folder>" out\sr --game SR --types Texture2D 
 Build an AssetMap (a list of every asset: name, container, type, PathID, source bundle) without exporting:
 
 ```
-AnimeStudio.CLI.exe "<game folder>" out\maps --game SR --map_op AssetMap --map_type JSON --map_name sr_assets
-AnimeStudio.CLI.exe "<game folder>" out\maps --game SR --map_op AssetMap --map_type XML --types Texture2D Sprite
+AnimeStudio.CLI.exe "<HSR install>\StarRail_Data\StreamingAssets\Asb\Windows" out\maps --game SR --map_op AssetMap --map_type JSON --map_name sr_assets
+AnimeStudio.CLI.exe "<HSR install>\StarRail_Data\StreamingAssets\Asb\Windows" out\maps --game SR --map_op AssetMap --map_type XML --types Texture2D Sprite
 ```
 
 `--map_type` is `XML`, `JSON` or `MessagePack` (`.map`); the file is written to the output folder. The type /
@@ -64,6 +75,71 @@ it back (XML or MessagePack) with `--map_op Load,AssetMap --map_type XML --map_n
 
 Run `AnimeStudio.CLI.exe --help` for every option. Settings that have no flag (texture conversion, image format,
 file logging) are in `AnimeStudio.CLI.dll.config` next to the exe.
+
+### Recommended workflow
+
+1. Build the map once per game version, as **XML or MessagePack** (a JSON map cannot be loaded back):
+   ```
+   AnimeStudio.CLI.exe "<bundle folder>" out\maps --game SR --map_op AssetMap --map_type XML --map_name sr_assets --types Texture2D Sprite
+   ```
+2. Export with the map loaded. Only the bundles that match the filter are opened:
+   ```
+   AnimeStudio.CLI.exe "<bundle folder>" out\sr --game SR --map_op Load,AssetMap --map_type XML --map_name out\maps\sr_assets.xml --types Texture2D Sprite --group_assets ByContainer --containers "avatardrawcard/130\d\.png"
+   ```
+
+Tested: a single SR file exports in about 1 s with a map, against 5 to 40 minutes when the CLI has to scan every
+bundle without one. The comma form `Load,AssetMap` parses and works.
+
+Map build times and sizes (picture-only, measured with JSON, both games run at the same time):
+
+| | BH3 | SR |
+|---|---|---|
+| Build time | 166 s | 332 s |
+| Entries | 175,297 | 176,341 |
+| File size | 72 MB | 80 MB |
+
+Each picture appears twice in a map (a Texture2D and a Sprite entry with the same container).
+
+### Character art containers
+
+Container paths in the map are lowercase and sit under `assets/asbres/`. Filter with `--containers <regex>`.
+Counts are map entries (Texture2D plus Sprite).
+
+| Game | Container (under `spriteoutput/`) | Content | Entries |
+|---|---|---|---|
+| BH3 | `avatarcardfigures` | character cards | 782 |
+| BH3 | `avatartachie` | standing art | 752 |
+| BH3 | `dressfigures` | outfits | 718 |
+| BH3 | `avataricon` | icons | 795 |
+| BH3 | `stigmatafigures` | stigmata | 2210 |
+| BH3 | `cgreplay`, `mainline_cg`, `honkaitcg` | CGs | 845 / 252 / 332 |
+| SR | `avatardrawcard` | character splash art (skins in `avatardrawcard/avatarskin/`) | 448 |
+| SR | `avatardrawcardresult` | warp result art | 222 |
+| SR | `avatarcutinfigures` | cut-in art | 228 |
+| SR | `avatarimgfront` | front images | 162 |
+| SR | `avatarspecialactionfigures` | special action art | 232 |
+| SR | `lightconemaxfigures` | light cones | 346 |
+| SR | `itemfigures` | items | 3263 |
+| SR | `drawcardpic` | warp pictures | 1786 |
+| SR | `pictalkcg` | story CGs | 1398 |
+
+BH3 also has event copies of cards and standing art under `event/immediately/` (including `_truecolor` variants).
+
+Examples and sample filters:
+
+| Game | Example container | Sample filter |
+|---|---|---|
+| BH3 | `assets/asbres/spriteoutput/avatarcardfigures/60506.png` | `--containers "avatarcardfigures/605\d\d"` |
+| SR | `assets/asbres/spriteoutput/avatardrawcard/1308.png` | `--containers "avatardrawcard/130\d\.png"` |
+
+Typical output: SR drawcards are about 2048x2048 PNGs (up to about 4.7 MB); `avatarcutinfigures` are 480 to 1560 px
+wide. BH3 cards are about 500 to 960 px wide (300 to 600 KB each).
+
+### Known issues
+
+- `--silent` does not hide the `[Info] Nothing exported.` lines, so logs of a full scan get very long.
+- An SR export **without** a map wrote all its files and then hung (no output, high RAM) and had to be killed.
+  Always use a map for SR.
 
 ## Merging upstream
 
