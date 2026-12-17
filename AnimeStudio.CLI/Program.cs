@@ -52,6 +52,9 @@ namespace AnimeStudio.CLI
                 var classTypeFilter = Array.Empty<ClassIDType>();
                 if (!o.TypeFilter.IsNullOrEmpty())
                 {
+                    // Accept "Texture2D,Sprite" as well as "Texture2D Sprite": Enum.Parse would
+                    // otherwise OR the comma-separated values into one (wrong) class id.
+                    o.TypeFilter = o.TypeFilter.SelectMany(x => x.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)).ToArray();
                     var exportTexture2D = false;
                     var exportMaterial = false;
                     var classTypeFilterList = new List<ClassIDType>();
