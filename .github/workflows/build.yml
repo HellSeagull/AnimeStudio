@@ -41,7 +41,7 @@ jobs:
       - name: Publish CLI
         shell: pwsh
         run: |
-          dotnet publish AnimeStudio.CLI/AnimeStudio.CLI.csproj -c Release -f $env:TFM -r $env:RID --self-contained true -o publish
+          dotnet publish AnimeStudio.CLI/AnimeStudio.CLI.csproj -c Release -f $env:TFM -r $env:RID --self-contained true -o publish -m:1
           if ($LASTEXITCODE -ne 0) { throw "publish failed" }
 
       - name: Check output
