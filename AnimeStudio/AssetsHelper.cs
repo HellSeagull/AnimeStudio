@@ -15,7 +15,7 @@ using System.Threading.Tasks;
 
 namespace AnimeStudio
 {
-    public static class AssetsHelper
+    public static partial class AssetsHelper
     {
         public const string MapName = "Maps";
 
@@ -25,7 +25,10 @@ namespace AnimeStudio
         private static string BaseFolder = "";
         private static Dictionary<string, Entry> CABMap = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
         private static Dictionary<string, HashSet<long>> Offsets = new Dictionary<string, HashSet<long>>();
-        private static AssetsManager assetsManager = new AssetsManager() { Silent = true, SkipProcess = true, ResolveDependencies = false };
+        private static AssetsManager sharedAssetsManager = new AssetsManager() { Silent = true, SkipProcess = true, ResolveDependencies = false };
+        // Fork: parallel AssetMap workers (AssetsHelper.Parallel.cs) each use their own manager on their thread.
+        [ThreadStatic] private static AssetsManager workerAssetsManager;
+        private static AssetsManager assetsManager => workerAssetsManager ?? sharedAssetsManager;
 
         public static Dictionary<ulong, string> Paths { get; set; } = new Dictionary<ulong, string>();
 
@@ -412,7 +415,9 @@ namespace AnimeStudio
                 if (game.Type.IsGISubGroup() || exportListType.HasFlag(ExportListType.JSON))
                 {
                     var assets = new List<AssetEntry>();
-                    ForEachLoadedBundle(files, file => BuildAssetMap(file, assets, typeFilters, nameFilters, containerFilters));
+                    // Fork: per-file work may run on several threads, entries are merged in file order.
+                    var computeHash = exportListType.HasFlag(ExportListType.JSON) || exportListType.HasFlag(ExportListType.MessagePack);
+                    ForEachLoadedBundleCollect(files, game, (file, batch) => BuildAssetMap(file, batch, typeFilters, nameFilters, containerFilters, computeHash), batch => assets.AddRange(batch));
                     UpdateContainers(assets, game);
                     await ExportAssetsMap(assets, game, mapName, savePath, exportListType);
                 }
@@ -467,11 +472,11 @@ namespace AnimeStudio
                     Logger.Info("No export list type has been selected, counting assets only...");
                 }
 
-                var batch = new List<AssetEntry>(256);
-                ForEachLoadedBundle(files, file =>
+                // Fork: per-file work may run on several threads; this callback gets each file's
+                // entries on this thread, in file order. Only MessagePack stores the hash.
+                var computeHash = exportListType.HasFlag(ExportListType.MessagePack);
+                ForEachLoadedBundleCollect(files, game, (file, batch) => BuildAssetMap(file, batch, typeFilters, nameFilters, containerFilters, computeHash), batch =>
                 {
-                    batch.Clear();
-                    BuildAssetMap(file, batch, typeFilters, nameFilters, containerFilters);
                     foreach (var asset in batch)
                     {
                         entryCount++;
@@ -546,9 +551,10 @@ namespace AnimeStudio
             }
         }
 
-        private static void BuildAssetMap(string file, List<AssetEntry> assets, ClassIDType[] typeFilters = null, Regex[] nameFilters = null, Regex[] containerFilters = null)
+        private static void BuildAssetMap(string file, List<AssetEntry> assets, ClassIDType[] typeFilters = null, Regex[] nameFilters = null, Regex[] containerFilters = null, bool computeHash = true)
         {
             var matches = new List<AssetEntry>();
+            var matchSources = new List<Object>(); // Fork: hash source of matches[i], hashed after filtering
             var containers = new List<(PPtr<Object>, string)>();
             var mihoyoBinDataNames = new List<(PPtr<Object>, string)>();
             var objectAssetItemDic = new Dictionary<Object, AssetEntry>();
@@ -694,14 +700,8 @@ namespace AnimeStudio
                     }
                     if (exportable)
                     {
-                        // Hash only exportable entries. Skip multi-dozen-MB blobs (large HSR
-                        // shaders/meshes): streaming hash is correct but pointless for map
-                        // identity when the raw payload dwarfs the rest of the entry.
-                        const uint largeHashSkip = 16u * 1024 * 1024;
-                        asset.Hash = hashSource.byteSize >= largeHashSkip
-                            ? $"size:{hashSource.byteSize:x}"
-                            : hashSource.GetHash();
                         matches.Add(asset);
+                        matchSources.Add(hashSource);
                     }
                 }
             }
@@ -733,13 +733,30 @@ namespace AnimeStudio
                 }
             }
 
-            assets.AddRange(matches.Where(x =>
+            for (int m = 0; m < matches.Count; m++)
             {
+                var x = matches[m];
                 var isMatchRegex = nameFilters.IsNullOrEmpty() || nameFilters.Any(y => y.IsMatch(x.Name));
                 var isFilteredType = typeFilters.IsNullOrEmpty() || typeFilters.Contains(x.Type);
                 var isContainerMatch = containerFilters.IsNullOrEmpty() || containerFilters.Any(y => y.IsMatch(x.Container));
-                return isMatchRegex && isFilteredType && isContainerMatch;
-            }));
+                if (!(isMatchRegex && isFilteredType && isContainerMatch))
+                {
+                    continue;
+                }
+                // Fork: hash only the entries that are kept, and only when the map format stores it
+                // (MessagePack / JSON; XML has no hash). Skip multi-dozen-MB blobs (large HSR
+                // shaders/meshes): streaming hash is correct but pointless for map identity when
+                // the raw payload dwarfs the rest of the entry.
+                if (computeHash)
+                {
+                    var hashSource = matchSources[m];
+                    const uint largeHashSkip = 16u * 1024 * 1024;
+                    x.Hash = hashSource.byteSize >= largeHashSkip
+                        ? $"size:{hashSource.byteSize:x}"
+                        : hashSource.GetHash();
+                }
+                assets.Add(x);
+            }
         }
 
         public static string[] ParseAssetMap(string mapName, ExportListType mapType, ClassIDType[] typeFilter, Regex[] nameFilter, Regex[] containerFilter)

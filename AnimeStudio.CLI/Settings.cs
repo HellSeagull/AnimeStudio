@@ -55,6 +55,7 @@ namespace AnimeStudio.CLI.Properties {
         public bool restoreExtensionName => AppSettings.Get("restoreExtensionName", true);
         public bool enableFileLogging => AppSettings.Get("enableFileLogging", false);
         public bool minimalAssetMap => AppSettings.Get("minimalAssetMap", true);
+        public int mapThreads => AppSettings.Get("mapThreads", 0);
         public bool allowDuplicates => AppSettings.Get("allowDuplicates", false);
         public bool scrapeMonos => AppSettings.Get("scrapeMonos", false);
         public string types => AppSettings.Get("types", string.Empty);

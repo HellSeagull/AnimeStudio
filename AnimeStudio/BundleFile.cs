@@ -276,7 +276,9 @@ namespace AnimeStudio
                 /*var memoryMappedFile = MemoryMappedFile.CreateNew(null, uncompressedSizeSum);
                 assetsDataStream = memoryMappedFile.CreateViewStream();*/
                 Logger.Verbose($"Using temp file for large decompressed blocks ({uncompressedSizeSum} bytes)");
-                blocksStream = new FileStream(path + ".temp", FileMode.Create, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose);
+                // Fork: unique name. Inner bundles of block files get offset-named dummy paths
+                // ("<dir>\00000000"), so two files loaded at once (parallel AssetMap) could collide.
+                blocksStream = new FileStream($"{path}.{Guid.NewGuid():N}.temp", FileMode.Create, FileAccess.ReadWrite, FileShare.None, 4096, FileOptions.DeleteOnClose);
             }
             else
             {

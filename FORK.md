@@ -29,6 +29,16 @@ Changes to shared files (keep them small):
   two values into `AnimatorOverrideController` and nothing was exported).
 - `.github/workflows/build.yml`: replaced by the fork's CLI build.
 - `README.md`: one note at the top pointing here.
+- Multi-threaded AssetMap build. The work is in the fork-owned `AnimeStudio/AssetsHelper.Parallel.cs`; the
+  shared files only get small hooks, each marked `// Fork:`:
+  - `AnimeStudio/AssetsHelper.cs`: class made `partial`; its `assetsManager` is now a property that returns a
+    per-thread worker manager when one is set; the two `ForEachLoadedBundle` calls of the AssetMap build go
+    through `ForEachLoadedBundleCollect`; `BuildAssetMap` hashes only the entries kept by the filters, and
+    only when the map format stores the hash (MessagePack / JSON, not XML).
+  - `AnimeStudio/AssetMap.cs`: `StringCache` is per thread.
+  - `AnimeStudio/Crypto/XORShift128.cs`: state is per thread (BH3 bundle header decryption).
+  - `AnimeStudio/BundleFile.cs`: the temp file for bundles over 512 MB decompressed gets a unique name.
+  - `AnimeStudio.CLI/App.config`, `Settings.cs`, `Program.cs`: the `mapThreads` setting.
 
 ## Using the CLI
 
@@ -93,7 +103,17 @@ file logging) are in `AnimeStudio.CLI.dll.config` next to the exe.
 Tested: a single SR file exports in about 1 s with a map, against 5 to 40 minutes when the CLI has to scan every
 bundle without one. The comma form `Load,AssetMap` parses and works.
 
-Map build times and sizes (picture-only, measured with JSON, both games run at the same time):
+AssetMap builds use several cores for BH3 and SR: each worker thread loads whole bundles with its own
+loader, and the entries are written in the same order as a single-threaded build, so the map is the same.
+`mapThreads` in `AnimeStudio.CLI.dll.config` sets the thread count: `0` (default) = one per logical core,
+at most one per GB of RAM and 32; `1` = single-threaded (the upstream code path, useful to compare or
+debug); `N` = N threads. The `ANIMESTUDIO_MAP_THREADS` environment variable overrides it for one run, e.g.
+`set ANIMESTUDIO_MAP_THREADS=1`. The log then shows `Building AssetMap on N threads`. Other games, and
+`--map_op Both` / `CABMap`, stay single-threaded. RAM use grows with the thread count (one loaded bundle
+per thread).
+
+Map build times and sizes (picture-only, measured with JSON, both games run at the same time, before the
+multi-threaded build):
 
 | | BH3 | SR |
 |---|---|---|
@@ -162,6 +182,13 @@ git merge upstream/master
 ```
 
 Conflicts to expect:
+- **`// Fork:` lines** in `AssetsHelper.cs`, `AssetMap.cs`, `Crypto/XORShift128.cs`, `BundleFile.cs` (see
+  "Changes to shared files"): take upstream's change and re-apply the small fork edit. Keep `[ThreadStatic]`
+  on `XORShift128` and `StringCache`, or parallel map builds corrupt BH3 headers / the string cache.
+- **`AnimeStudio/AssetsHelper.Parallel.cs`** is fork-owned and never conflicts, but `LoadAndCollect` there
+  copies the per-file body of `ForEachLoadedBundle` in `AssetsHelper.cs`. When upstream changes that method,
+  port the change to `LoadAndCollect`. If upstream adds static state to the BH3 / SR loading path (crypto,
+  readers, `AssetsHelper`), make it per-thread or force `mapThreads` to `1` until it is.
 - **modify/delete** in a removed project (`AnimeStudio.GUI/...`, `AnimeStudio.ACL/...`, `build.ps1`, ...):
   keep it deleted: `git rm -r --quiet AnimeStudio.GUI` (same for the others).
 - **`AnimeStudio.slnx`**: keep our version, but add any **new** project upstream introduced if the CLI or core

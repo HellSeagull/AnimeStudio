@@ -7,9 +7,11 @@ namespace AnimeStudio
     {
         private const long SEED = 0x61C8864E7A143579;
         private const uint MT19937 = 0x6C078965;
-        private static uint x = 0, y = 0, z = 0, w = 0, initseed = 0;
-        
-        public static bool Init = false;
+        // Fork: per-thread state (zero / false by default, as before). BundleFile seeds and reads it in
+        // its constructor on one thread; parallel AssetMap workers decrypt BH3 headers at the same time.
+        [ThreadStatic] private static uint x, y, z, w, initseed;
+
+        [ThreadStatic] public static bool Init;
 
         public static void InitSeed(uint seed)
         {

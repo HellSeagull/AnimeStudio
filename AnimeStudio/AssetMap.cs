@@ -7,7 +7,10 @@ namespace AnimeStudio
 {
     public static class StringCache
     {
-        private static readonly HashSet<string> _cache = new(StringComparer.Ordinal);
+        // Fork: one cache per thread (HashSet is not thread-safe; parallel AssetMap workers intern at
+        // the same time). Clear() only clears the calling thread's cache, which is where it was filled.
+        [ThreadStatic] private static HashSet<string> threadCache;
+        private static HashSet<string> _cache => threadCache ??= new HashSet<string>(StringComparer.Ordinal);
 
         public static string Get(string value)
         {
