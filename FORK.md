@@ -39,6 +39,7 @@ Changes to shared files (keep them small):
   - `AnimeStudio/Crypto/XORShift128.cs`: state is per thread (BH3 bundle header decryption).
   - `AnimeStudio/BundleFile.cs`: the temp file for bundles over 512 MB decompressed gets a unique name.
   - `AnimeStudio.CLI/App.config`, `Settings.cs`, `Program.cs`: the `mapThreads` setting.
+  - `AnimeStudio.CLI/AnimeStudio.CLI.csproj`: `ServerGarbageCollection` on (server GC).
 
 ## Using the CLI
 
@@ -111,6 +112,17 @@ debug); `N` = N threads. The `ANIMESTUDIO_MAP_THREADS` environment variable over
 `set ANIMESTUDIO_MAP_THREADS=1`. The log then shows `Building AssetMap on N threads`. Other games, and
 `--map_op Both` / `CABMap`, stay single-threaded. RAM use grows with the thread count (one loaded bundle
 per thread).
+
+The CLI runs with server GC (`ServerGarbageCollection` in `AnimeStudio.CLI.csproj`), which lets the
+worker threads collect in parallel. Set `DOTNET_gcServer=0` to turn it off for one run.
+
+BH3 map build (`Asb\pc`, 845 bundles, XML, `--types Texture2D Sprite`, 24 logical cores, NVMe SSD):
+
+| Build | Time | Peak RAM |
+|---|---|---|
+| Single-threaded | 154 s | 430 MB |
+| 24 threads | 43 s | 770 MB |
+| 24 threads + server GC | 33 s | 670 MB |
 
 Map build times and sizes (picture-only, measured with JSON, both games run at the same time, before the
 multi-threaded build):
