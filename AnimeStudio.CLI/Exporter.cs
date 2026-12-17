@@ -7,6 +7,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.RegularExpressions;
+using SkiaSharp;
 
 namespace AnimeStudio.CLI
 {
@@ -25,10 +26,7 @@ namespace AnimeStudio.CLI
                     return false;
                 using (image)
                 {
-                    using (var file = File.OpenWrite(exportFullPath))
-                    {
-                        image.WriteToStream(file, type);
-                    }
+                    SaveImage(image, exportFullPath, type);
                     return true;
                 }
             }
@@ -38,6 +36,41 @@ namespace AnimeStudio.CLI
                     return false;
                 File.WriteAllBytes(exportFullPath, m_Texture2D.image_data.GetData());
                 return true;
+            }
+        }
+
+        // PNG: zlib level 3 + adaptive filters is much faster than the default level 100 path
+        // (ImageExtensions.WriteToStream) for a slightly bigger file. Other formats are unchanged.
+        private static void SaveImage(SKBitmap image, string path, ImageFormat type)
+        {
+            if (type != ImageFormat.Png)
+            {
+                using (var file = File.OpenWrite(path))
+                {
+                    image.WriteToStream(file, type);
+                }
+                return;
+            }
+
+            using (var pixmap = image.PeekPixels())
+            {
+                var options = new SKPngEncoderOptions(SKPngEncoderFilterFlags.AllFilters, 3);
+                using (var data = pixmap != null ? pixmap.Encode(options) : null)
+                {
+                    if (data == null)
+                    {
+                        // Fall back to the shared encoder if the pixels cannot be peeked / encoded.
+                        using (var file = File.OpenWrite(path))
+                        {
+                            image.WriteToStream(file, type);
+                        }
+                        return;
+                    }
+                    using (var file = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.None, 64 * 1024))
+                    {
+                        file.Write(data.AsSpan());
+                    }
+                }
             }
         }
 
@@ -377,10 +410,7 @@ namespace AnimeStudio.CLI
             {
                 using (image)
                 {
-                    using (var file = File.OpenWrite(exportFullPath))
-                    {
-                        image.WriteToStream(file, type);
-                    }
+                    SaveImage(image, exportFullPath, type);
                     return true;
                 }
             }

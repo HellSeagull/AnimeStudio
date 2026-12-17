@@ -59,6 +59,9 @@ Point the CLI at these folders, not at the whole install (the other `StreamingAs
 - `--names <regex...>` and `--containers <regex...>` filter by asset name / container path (case-insensitive),
   or give a text file with one regex per line.
 - `--group_assets ByType|ByContainer|BySource|None` sets the output folder layout. `--silent` hides the log.
+- Speed: `types` in `AnimeStudio.CLI.dll.config` now parses only picture-related types (faster, less RAM); pass
+  `--types` to enable others. PNGs are encoded with zlib level 3 (faster, slightly bigger files). For art that is
+  not in a sprite atlas, `--types Texture2D` alone avoids decoding each picture twice (Sprite and Texture2D).
 - The input can be a single bundle or a folder (searched recursively). Point it at the game's asset folder
   (the folder holding the asset bundles) rather than the whole install to save time.
 
