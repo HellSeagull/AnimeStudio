@@ -104,6 +104,32 @@ file logging) are in `AnimeStudio.CLI.dll.config` next to the exe.
 Tested: a single SR file exports in about 1 s with a map, against 5 to 40 minutes when the CLI has to scan every
 bundle without one. The comma form `Load,AssetMap` parses and works.
 
+#### HI3: targeted picture export
+
+`filters/bh3_pictures.txt` is a `--containers` filter file (one case-insensitive regex per line). It keeps only
+the pictures a character / equipment browser needs, all under `assets/asbres/spriteoutput/`: astra card figures
+(`astracardfigures`), avatar (battlesuit) card figures = character cut-outs (`avatarcardfigures`), stigmata icons
+(`stigmataicons`), weapon icons (`weaponicons`) and open-world quest boss icons (`openworld/questbossicon`).
+
+```
+AnimeStudio.CLI.exe "<HI3 install>\BH3_Data\StreamingAssets\Asb\pc" out\maps --game BH3 --map_op AssetMap --map_type MessagePack --map_name bh3_assets
+AnimeStudio.CLI.exe "<HI3 install>\BH3_Data\StreamingAssets\Asb\pc" out\bh3 --game BH3 --types Texture2D Sprite --group_assets ByContainer --map_op Load,AssetMap --map_type MessagePack --map_name out\maps\bh3_assets.map --containers filters\bh3_pictures.txt
+```
+
+The first command writes `out\maps\bh3_assets.map` (once per game version). Measured on one test machine
+(game version of December 2026): map build 46 s (41 MB `.map`); filtered export 28 s, 2,486 PNGs (6 astra,
+391 avatar, 735 stigmata, 821 weapon, 533 quest boss icons), identical by name and size to the same folders of
+a full export. The full export without the filter took 35 min and produced 115,527 PNGs (21.7 GB).
+
+Naming notes for the tool that sorts the output (Honkai Creator, not this repo):
+
+- Stigmata icons are `S<gen><letters>_<1|2|3>`: 1 / 2 / 3 = top / middle / bottom piece (some sets have a single
+  piece). The letters count like A..Z then AA..ZZ, and after `S4ZZ` comes `S5AA`. The newest at the time of
+  writing is `S4GW`. Sort by gen, then letter-part length, then letters.
+- Weapon icons ending `_6` are PRI arms (the strongest version of a weapon).
+- Avatar card figures are numeric ids, apparently `6` + 2-digit character + battlesuit digits, with optional
+  `_NN_NN` variants. Character names are not in the pictures.
+
 AssetMap builds use several cores for BH3 and SR: each worker thread loads whole bundles with its own
 loader, and the entries are written in the same order as a single-threaded build, so the map is the same.
 `mapThreads` in `AnimeStudio.CLI.dll.config` sets the thread count: `0` (default) = one per logical core,
