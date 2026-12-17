@@ -19,7 +19,7 @@ repo evolves on its own; Honkai Creator only bumps its pinned version.
    push uploads a self-contained win-x64 zip as an artifact, a `v*` tag makes a GitHub Release with a `.sha256`.
    Verify references by reading the .csproj / .slnx files before changing them.
 4. **Keep LICENSE and the README credits.** MIT: Perfare, Razmoth and Escartem must stay credited.
-5. **Scope:** pictures only for now. Music (Wwise `.pck`/`.wem`) is out of scope and would live in Honkai Creator,
+5. **Scope:** pictures, plus the game tables needed to name and sort them (`tools/python/`). Music (Wwise `.pck`/`.wem`) is out of scope and would live in Honkai Creator,
    not here.
 6. **No game files or extracted assets in git**, and no personal paths, links or emails in code or docs.
 7. Push, tag and release only when the user asks.
