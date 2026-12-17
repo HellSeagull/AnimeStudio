@@ -165,8 +165,9 @@ Each picture appears twice in a map (a Texture2D and a Sprite entry with the sam
 
 `filters/sr_pictures.txt` is the same kind of `--containers` filter file for Star Rail, all under
 `assets/asbres/spriteoutput/`: character splash art (`avatardrawcard`, skins in `avatardrawcard/avatarskin/`),
-light cones (`lightconemaxfigures`), relic icons (`relicfigures`, named `IconRelic_<set>_<piece>`) and challenge
-medals (`challengepeak/medallionicon`, one subfolder per medal, 4 files each).
+light cones (`lightconemaxfigures`), relic icons (`relicfigures`, named `IconRelic_<set>_<piece>`), challenge
+medals (`challengepeak/medallionicon`, one subfolder per medal, 4 files each) and story CGs (`pictalkcg`:
+`common/` holds most, named by numeric id like `104366003_f.png`, plus `chapter2/` and `pic/`).
 
 ```
 AnimeStudio.CLI.exe "<HSR install>\StarRail_Data\StreamingAssets\Asb\Windows" out\maps --game SR --map_op AssetMap --map_type XML --map_name sr_assets
@@ -174,9 +175,13 @@ AnimeStudio.CLI.exe "<HSR install>\StarRail_Data\StreamingAssets\Asb\Windows" ou
 ```
 
 Measured on one test machine (game version of December 2026): map build 1 min 24 s (about 9,900 bundles,
-63 GB; 72 MB XML map); filtered export 1 min 19 s, 527 PNGs (754 MB): 113 splash art (8 of them skins),
-173 light cones, 197 relics, 44 medal files. Export time is dominated by opening the large splash-art bundles
-and loading the XML map, not by writing PNGs; a MessagePack map may load faster (untested).
+63 GB; 72 MB XML map); filtered export 3 min 10 s, 1,226 PNGs (2.1 GB): 699 story CGs (1.4 GB), 113 splash art (8 of them skins),
+173 light cones, 197 relics, 44 medal files. The CGs alone add about 1 min 50 s, so drop or narrow that line (by id)
+when they are not needed. Export time is dominated by opening the large bundles and loading the XML map, not by
+writing PNGs; a MessagePack map may load faster (untested).
+
+Other CG-like pictures are `storyreview` (story recap pictures, about 39) and event comic strips such as
+`gridfight/season2/partnercomic`; animated cutscenes are videos, not in the Asb bundles, and out of scope.
 
 `itemfigures` was tried and dropped: it holds furniture, chat bubbles, pets, outfit icons and smaller light
 cone copies, not relics.
