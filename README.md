@@ -1,3 +1,6 @@
+> **Fork note:** this fork is trimmed to a command-line picture extractor for Honkai Impact 3rd and Honkai: Star Rail.
+> See [FORK.md](FORK.md) for what changed, how to use it and how upstream is merged. The text below is upstream's.
+
 # Anime Studio
 
 ## Asset extraction tool for unity games !
