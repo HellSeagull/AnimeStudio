@@ -10,11 +10,20 @@ namespace AnimeStudio.CLI
 {
     public static class CommandLine
     {
-        public static void Init(string[] args)
+        public static int Init(string[] args)
         {
-            var rootCommand = RegisterOptions();
-            var parseResult = CommandLineParser.Parse(rootCommand, args, new ParserConfiguration());
-            parseResult.Invoke(new InvocationConfiguration());
+            try
+            {
+                var rootCommand = RegisterOptions();
+                var parseResult = CommandLineParser.Parse(rootCommand, args, new ParserConfiguration());
+                // Invoke returns the action's exit code, or non-zero on parse/usage errors.
+                return parseResult.Invoke(new InvocationConfiguration());
+            }
+            catch (Exception e)
+            {
+                Console.Error.WriteLine(e);
+                return 1;
+            }
         }
         public static RootCommand RegisterOptions()
         {
@@ -39,7 +48,10 @@ namespace AnimeStudio.CLI
             rootCommand.Arguments.Add(optionsBinder.Input);
             rootCommand.Arguments.Add(optionsBinder.Output);
 
-            rootCommand.SetAction(parseResult => Program.Run(optionsBinder.GetOptions(parseResult)));
+            rootCommand.SetAction(parseResult =>
+            {
+                return Program.Run(optionsBinder.GetOptions(parseResult));
+            });
 
             return rootCommand;
         }

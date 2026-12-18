@@ -11,9 +11,10 @@ namespace AnimeStudio.CLI
 {
     public class Program
     {
-        public static void Main(string[] args) => CommandLine.Init(args);
+        public static int Main(string[] args) => CommandLine.Init(args);
 
-        public static void Run(Options o)
+        // Returns the process exit code: 0 = success, 1 = failure.
+        public static int Run(Options o)
         {
             try
             {
@@ -31,7 +32,7 @@ namespace AnimeStudio.CLI
                 {
                     Console.WriteLine("Invalid Game !!");
                     Console.WriteLine(GameManager.SupportedGames());
-                    return;
+                    return 1;
                 }
 
                 if (game is UnityCNGame unityCNGame)
@@ -202,10 +203,12 @@ namespace AnimeStudio.CLI
                     File.WriteAllLines("./Maps/VOStrings_Sorted.txt", VOStrings.Distinct().OrderBy(p => p));
                     File.WriteAllLines("./Maps/EventStrings_Sorted.txt", EventStrings.Distinct().OrderBy(p => p));
                 }
+                return 0;
             }
             catch (Exception e)
             {
                 Console.WriteLine(e);
+                return 1;
             }
         }
     }

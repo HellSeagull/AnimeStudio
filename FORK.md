@@ -230,6 +230,12 @@ wide. BH3 cards are about 500 to 960 px wide (300 to 600 KB each).
 - An SR export **without** a map wrote all its files and then hung (no output, high RAM) and had to be killed.
   Always use a map for SR.
 
+### Exit codes
+
+`0` = success, non-zero = failure (usage/parse errors such as a missing or invalid `--game`, and runtime errors such
+as an unhandled exception while loading or exporting). A single asset that fails to export is logged but does not
+change the exit code.
+
 ## Merging upstream
 
 HoYoverse updates often break decryption; upstream usually fixes it quickly. To see what changed first:
