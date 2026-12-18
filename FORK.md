@@ -302,10 +302,6 @@ Upstream changes to these matter for BH3 / SR picture export (same list as in `t
 
 ## Python tools (names and library)
 
-`tools/python/` holds standalone Python scripts (standard library only) that name and sort the extracted
-pictures: see `tools/python/README.md`. The HI3 data cache is decrypted in memory with a per-file 512-byte XOR
-key rebuilt from byte statistics; the text map and the weapon, stigmata, battlesuit and costume tables are found
-by content, with self-checks that exit non-zero when they fail. On the current game version it names about 98%
-of weapons, 99.5% of stigmata and about 90% of battlesuits, and `build_library.py` builds a sorted library
-(2,486 HI3 and 1,226 SR files). Star Rail names are partial: only character names come from the avatar table.
-These scripts are not integrated into the consuming app yet.
+The Python scripts that name and sort the extracted pictures (HI3 tables decrypted from the data cache, SR
+character names, the library builder) now live in Honkai Creator, under `animestudio/tools/`. Its `animestudio/`
+package also pins the release, installs it and wraps the CLI.
