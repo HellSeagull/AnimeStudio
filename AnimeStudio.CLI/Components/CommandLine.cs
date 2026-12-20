@@ -237,7 +237,8 @@ namespace AnimeStudio.CLI
         public void FilterValidator(OptionResult result)
         {
             var values = result.Tokens.Select(x => x.Value).ToArray();
-            if (values.Length == 1 && File.Exists(values[0]))
+            // A missing ".txt" filter file is reported by ParseRegexFilter, not as an invalid regex.
+            if (values.Length == 1 && (File.Exists(values[0]) || values[0].EndsWith(".txt", StringComparison.OrdinalIgnoreCase)))
             {
                 return;
             }
@@ -299,6 +300,11 @@ namespace AnimeStudio.CLI
                     {
                     }
                 }
+            }
+            else if (values.Length == 1 && values[0].EndsWith(".txt", StringComparison.OrdinalIgnoreCase))
+            {
+                // Fork: a missing filter file must not silently become a regex that matches nothing.
+                result.AddError($"Filter file not found: {Path.GetFullPath(values[0])}");
             }
             else
             {

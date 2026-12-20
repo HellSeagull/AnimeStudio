@@ -1,5 +1,14 @@
 > **Fork note:** this fork is trimmed to a command-line picture extractor for Honkai Impact 3rd and Honkai: Star Rail.
 > See [FORK.md](FORK.md) for what changed, how to use it and how upstream is merged. The text below is upstream's.
+>
+> **Download:** [this fork's releases](https://github.com/HellSeagull/AnimeStudio/releases). The zip is self-contained
+> (no .NET runtime needed) and has no GUI, only `AnimeStudio.CLI.exe`. Quick start:
+> 1. Unzip the release anywhere.
+> 2. Open a terminal in the unzipped folder.
+> 3. Build a Star Rail asset map: `AnimeStudio.CLI.exe "<HSR install>\StarRail_Data\StreamingAssets\Asb\Windows" out\maps --game SR --map_op AssetMap --map_type XML --map_name sr_assets`
+>
+> Then export pictures with it as shown in [FORK.md](FORK.md). The download and usage sections below are upstream's
+> (nightly builds, .NET runtime, GUI) and do not apply to this fork.
 
 # Anime Studio
 

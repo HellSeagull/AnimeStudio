@@ -68,7 +68,9 @@ Point the CLI at these folders, not at the whole install (the other `StreamingAs
 - `--types` accepts `Texture2D Sprite` or `Texture2D,Sprite`. `Type:Parse` / `Type:Export` / `Type:Both` sets
   the flags per type.
 - `--names <regex...>` and `--containers <regex...>` filter by asset name / container path (case-insensitive),
-  or give a text file with one regex per line.
+  or give a text file with one regex per line. Relative paths (filter files, `--map_name`) are resolved from the
+  current folder, not from the exe's folder. A single value ending in `.txt` that does not exist is an error
+  ("Filter file not found"), not a regex.
 - `--group_assets ByType|ByContainer|BySource|None` sets the output folder layout. `--silent` hides the log.
 - Speed: `types` in `AnimeStudio.CLI.dll.config` now parses only picture-related types (faster, less RAM); pass
   `--types` to enable others. PNGs are encoded with zlib level 3 (faster, slightly bigger files). For art that is
@@ -105,6 +107,9 @@ Tested: a single SR file exports in about 1 s with a map, against 5 to 40 minute
 bundle without one. The comma form `Load,AssetMap` parses and works.
 
 #### HI3: targeted picture export
+
+The `filters/` folder ships in the release zip next to the exe, so the commands below work as written when run
+from a terminal opened in the unzipped folder (the paths are relative to the current folder).
 
 `filters/bh3_pictures.txt` is a `--containers` filter file (one case-insensitive regex per line). It keeps only
 the pictures a character / equipment browser needs, all under `assets/asbres/spriteoutput/`: astra card figures
@@ -163,7 +168,7 @@ Each picture appears twice in a map (a Texture2D and a Sprite entry with the sam
 
 #### HSR: targeted picture export
 
-`filters/sr_pictures.txt` is the same kind of `--containers` filter file for Star Rail, all under
+`filters/sr_pictures.txt` (also in the release zip) is the same kind of `--containers` filter file for Star Rail, all under
 `assets/asbres/spriteoutput/`: character splash art (`avatardrawcard`, skins in `avatardrawcard/avatarskin/`),
 light cones (`lightconemaxfigures`), relic icons (`relicfigures`, named `IconRelic_<set>_<piece>`), challenge
 medals (`challengepeak/medallionicon`, one subfolder per medal, 4 files each) and story CGs (`pictalkcg`:
@@ -233,8 +238,10 @@ wide. BH3 cards are about 500 to 960 px wide (300 to 600 KB each).
 ### Exit codes
 
 `0` = success, non-zero = failure (usage/parse errors such as a missing or invalid `--game`, and runtime errors such
-as an unhandled exception while loading or exporting). A single asset that fails to export is logged but does not
-change the exit code.
+as an unhandled exception while loading or exporting). Common mistakes print one error line and exit non-zero:
+input path not found, no bundles found in the input folder, no assets match the filters, no valid `--types`,
+AssetMap not found or unreadable (for example `--map_type XML` on a `.map` file), filter file not found. A single
+asset that fails to export is logged but does not change the exit code.
 
 ## Merging upstream
 
@@ -281,7 +288,8 @@ git push origin master --tags
 ```
 
 The workflow builds, checks the output (CLI, config, `CNKeys.json`, `AnimeStudio.Ooz.dll`, SkiaSharp, bundled
-runtime) and creates a GitHub Release with `AnimeStudio-CLI-<tag>-win-x64.zip` and its `.sha256`. Every other
+runtime), copies `FORK.md` and `filters/` next to the exe, and creates a GitHub Release with
+`AnimeStudio-CLI-<tag>-win-x64.zip` and its `.sha256`. Every other
 push uploads the same zip as a workflow artifact only.
 
 Local build (needs the .NET 10 SDK):

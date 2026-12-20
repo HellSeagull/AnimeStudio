@@ -64,6 +64,9 @@ jobs:
         shell: pwsh
         run: |
           Copy-Item FORK.md publish/ -ErrorAction SilentlyContinue
+          # --containers filter files, used as filters\bh3_pictures.txt from the unzipped folder.
+          Copy-Item filters publish/filters -Recurse
+          if (-not (Test-Path publish/filters/bh3_pictures.txt)) { throw "filters/ missing from publish output" }
           $zip = "${{ steps.ver.outputs.name }}.zip"
           Compress-Archive -Path publish/* -DestinationPath $zip
           $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()

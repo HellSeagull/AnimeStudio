@@ -49,6 +49,19 @@ namespace AnimeStudio.CLI
                 AssetsHelper.MapThreads = Settings.Default.mapThreads; // 0 = auto, 1 = serial
                 AssetsHelper.SetUnityVersion(o.UnityVersion);
 
+                // Fork: check user input up front so common mistakes print one line, not a stack trace.
+                if (!File.Exists(o.Input.FullName) && !Directory.Exists(o.Input.FullName))
+                {
+                    Logger.Error($"Input path not found: {o.Input.FullName}");
+                    return 1;
+                }
+                var loadAssetMap = o.MapOp.HasFlag(MapOpType.Load) && o.MapOp.HasFlag(MapOpType.AssetMap);
+                if (loadAssetMap && !File.Exists(o.MapName))
+                {
+                    Logger.Error($"AssetMap not found: {Path.GetFullPath(o.MapName)}");
+                    return 1;
+                }
+
                 TypeFlags.SetTypes(JsonConvert.DeserializeObject<Dictionary<ClassIDType, (bool, bool)>>(Settings.Default.types));
 
                 var classTypeFilter = Array.Empty<ClassIDType>();
@@ -100,6 +113,12 @@ namespace AnimeStudio.CLI
                     }
 
                     classTypeFilter = classTypeFilterList.ToArray();
+                    if (classTypeFilter.Length == 0)
+                    {
+                        // An empty filter would mean "all types": stop instead of exporting everything.
+                        Logger.Error($"No valid --types given: {string.Join(" ", o.TypeFilter)}");
+                        return 1;
+                    }
 
                     if (ClassIDType.GameObject.CanExport() || ClassIDType.Animator.CanExport())
                     {
@@ -124,6 +143,16 @@ namespace AnimeStudio.CLI
                     TypeFlags.SetType(ClassIDType.AssetBundle, true, false);
                 }
 
+                // Fork: scan before creating the output folder, so an empty input leaves nothing behind.
+                Logger.Info("Scanning for files...");
+                var files = o.Input.Attributes.HasFlag(FileAttributes.Directory) ? Directory.GetFiles(o.Input.FullName, "*.*", SearchOption.AllDirectories).OrderBy(x => x.Length).ToArray() : new string[] { o.Input.FullName };
+                Logger.Info($"Found {files.Length} files");
+                if (files.Length == 0 && !loadAssetMap)
+                {
+                    Logger.Error($"No bundles found in {o.Input.FullName}");
+                    return 1;
+                }
+
                 assetsManager.Silent = o.Silent;
                 assetsManager.Game = game;
                 assetsManager.SpecifyUnityVersion = o.UnityVersion;
@@ -145,10 +174,6 @@ namespace AnimeStudio.CLI
                     assemblyLoader.Load(o.DummyDllFolder.FullName);
                 }
 
-                Logger.Info("Scanning for files...");
-                var files = o.Input.Attributes.HasFlag(FileAttributes.Directory) ? Directory.GetFiles(o.Input.FullName, "*.*", SearchOption.AllDirectories).OrderBy(x => x.Length).ToArray() : new string[] { o.Input.FullName };
-                Logger.Info($"Found {files.Length} files");
-
                 if (o.MapOp.HasFlag(MapOpType.CABMap))
                 {
                     if (o.MapOp.HasFlag(MapOpType.Load))
@@ -165,7 +190,20 @@ namespace AnimeStudio.CLI
                 {
                     if (o.MapOp.HasFlag(MapOpType.Load))
                     {
-                        files = AssetsHelper.ParseAssetMap(o.MapName, o.MapType, classTypeFilter, o.NameFilter, o.ContainerFilter);
+                        try
+                        {
+                            files = AssetsHelper.ParseAssetMap(o.MapName, o.MapType, classTypeFilter, o.NameFilter, o.ContainerFilter);
+                        }
+                        catch (Exception e)
+                        {
+                            Logger.Error($"Could not read AssetMap {o.MapName} as {o.MapType} (check that --map_type matches the file: XML, JSON or MessagePack): {e.Message}");
+                            return 1;
+                        }
+                        if (files.Length == 0)
+                        {
+                            Logger.Error("No assets match the filters");
+                            return 1;
+                        }
                     }
                     else
                     {
@@ -179,6 +217,7 @@ namespace AnimeStudio.CLI
                 if (o.MapOp.Equals(MapOpType.None) || o.MapOp.HasFlag(MapOpType.Load))
                 {
                     var i = 0;
+                    var matched = 0;
 
                     var path = Path.GetDirectoryName(Path.GetFullPath(files[0]));
                     ImportHelper.MergeSplitAssets(path);
@@ -191,10 +230,16 @@ namespace AnimeStudio.CLI
                         if (assetsManager.assetsFileList.Count > 0)
                         {
                             BuildAssetData(classTypeFilter, o.NameFilter, o.ContainerFilter, ref i);
+                            matched += exportableAssets.Count;
                             ExportAssets(o.Output.FullName, exportableAssets, o.GroupAssetsType, o.AssetExportType);
                         }
                         exportableAssets.Clear();
                         assetsManager.Clear();
+                    }
+                    if (matched == 0)
+                    {
+                        Logger.Error("No assets match the filters");
+                        return 1;
                     }
                 }
                 if (Properties.Settings.Default.scrapeMonos)
