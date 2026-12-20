@@ -428,6 +428,7 @@ namespace AnimeStudio
             }
             catch(Exception e)
             {
+                AssetMapFailed = true; // Fork: lets the CLI exit 1 (see AssetsHelper.Parallel.cs)
                 Logger.Warning($"AssetMap was not build, {e}");
             }
 

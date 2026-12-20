@@ -13,6 +13,10 @@ namespace AnimeStudio.CLI
 {
     internal static class Exporter
     {
+        // Fork: --overwrite. WrittenFiles holds the paths exported in this run (export is single-threaded).
+        public static bool Overwrite;
+        private static readonly HashSet<string> WrittenFiles = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
         public static bool ExportTexture2D(AssetItem item, string exportPath)
         {
             var m_Texture2D = (Texture2D)item.Asset;
@@ -432,6 +436,18 @@ namespace AnimeStudio.CLI
             if (!File.Exists(fullPath))
             {
                 Directory.CreateDirectory(dir);
+                if (Overwrite)
+                {
+                    WrittenFiles.Add(fullPath); // Fork: see Overwrite
+                }
+                return true;
+            }
+            // Fork: --overwrite replaces a file left by an earlier run, not one written earlier in this run (a
+            // picture's Texture2D and Sprite share a name: the first one exported stays, as without --overwrite).
+            // The old file is deleted because the PNG writer opens with File.OpenWrite, which does not truncate.
+            if (Overwrite && WrittenFiles.Add(fullPath))
+            {
+                File.Delete(fullPath);
                 return true;
             }
             if (Properties.Settings.Default.allowDuplicates)

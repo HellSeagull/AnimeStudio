@@ -26,6 +26,12 @@ namespace AnimeStudio
 
         public const string MapThreadsVariable = "ANIMESTUDIO_MAP_THREADS";
 
+        /// <summary>
+        /// Set when BuildAssetMap caught an exception: it only logs "AssetMap was not build" as a
+        /// warning, so the CLI checks this flag to exit with code 1.
+        /// </summary>
+        public static bool AssetMapFailed;
+
         // Automatic mode: at most one worker per logical core and per GiB of RAM (one worker holds
         // one decompressed bundle; the serial build peaked at about 430 MB), and never more than this.
         private const int MaxMapThreads = 32;

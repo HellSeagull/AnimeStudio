@@ -45,6 +45,7 @@ namespace AnimeStudio.CLI
             rootCommand.Options.Add(optionsBinder.Key);
             rootCommand.Options.Add(optionsBinder.AIFile);
             rootCommand.Options.Add(optionsBinder.DummyDllFolder);
+            rootCommand.Options.Add(optionsBinder.Overwrite); // Fork
             rootCommand.Arguments.Add(optionsBinder.Input);
             rootCommand.Arguments.Add(optionsBinder.Output);
 
@@ -73,6 +74,7 @@ namespace AnimeStudio.CLI
         public byte Key { get; set; }
         public FileInfo AIFile { get; set; }
         public DirectoryInfo DummyDllFolder { get; set; }
+        public bool Overwrite { get; set; } // Fork
         public FileInfo Input { get; set; }
         public DirectoryInfo Output { get; set; }
     }
@@ -94,6 +96,7 @@ namespace AnimeStudio.CLI
         public readonly Option<byte> Key;
         public readonly Option<FileInfo> AIFile;
         public readonly Option<DirectoryInfo> DummyDllFolder;
+        public readonly Option<bool> Overwrite; // Fork
         public readonly Argument<FileInfo> Input;
         public readonly Argument<DirectoryInfo> Output;
 
@@ -129,7 +132,9 @@ namespace AnimeStudio.CLI
             };
             GameName = new Option<string>("--game")
             {
-                Description = "Specify Game.",
+                // Fork: short help; without HelpName the help line lists every upstream game.
+                Description = "Game: BH3 (Honkai Impact 3rd) or SR (Honkai: Star Rail); other upstream game names are accepted but untested.",
+                HelpName = "BH3|SR|...",
                 Required = true
             };
             MapOp = new Option<MapOpType>("--map_op")
@@ -164,6 +169,11 @@ namespace AnimeStudio.CLI
             DummyDllFolder = new Option<DirectoryInfo>("--dummy_dlls")
             {
                 Description = "Specify DummyDll path."
+            };
+            // Fork: replace files left by an earlier run (default: existing files are kept and skipped).
+            Overwrite = new Option<bool>("--overwrite")
+            {
+                Description = "Replace existing files in the output folder (default: keep them and skip the asset)."
             };
             Input = new Argument<FileInfo>("input_path")
             {
@@ -208,7 +218,9 @@ namespace AnimeStudio.CLI
                 var value = result.GetValueOrDefault<string>();
                 if (!GameManager.GetGameNames().Contains(value))
                 {
-                    result.AddError($"Invalid game. Supported games: {GameManager.SupportedGames()}");
+                    // Fork: one line instead of the list of every upstream game. Keep the "Invalid game"
+                    // prefix: Honkai Studio's animestudio/cli.py matches it.
+                    result.AddError($"Invalid game: {value}. Use BH3 (Honkai Impact 3rd) or SR (Honkai: Star Rail); names are case-sensitive.");
                 }
             });
 
@@ -285,9 +297,12 @@ namespace AnimeStudio.CLI
             var values = result.Tokens.Select(x => x.Value).ToArray();
             if (values.Length == 1 && File.Exists(values[0]))
             {
+                var lineNumber = 0;
                 foreach (var line in File.ReadLines(values[0]))
                 {
-                    if (string.IsNullOrWhiteSpace(line))
+                    lineNumber++;
+                    // Fork: blank lines and "#" comment lines are skipped.
+                    if (string.IsNullOrWhiteSpace(line) || line.TrimStart().StartsWith('#'))
                     {
                         continue;
                     }
@@ -296,8 +311,10 @@ namespace AnimeStudio.CLI
                     {
                         items.Add(new Regex(line, RegexOptions.IgnoreCase));
                     }
-                    catch (ArgumentException)
+                    catch (ArgumentException e)
                     {
+                        // Fork: report the bad line instead of dropping it silently (the logger is not set up yet).
+                        Console.WriteLine($"[Warning] {values[0]} line {lineNumber}: invalid regex, skipped: {e.Message}");
                     }
                 }
             }
@@ -342,6 +359,7 @@ namespace AnimeStudio.CLI
             Key = parseResult.GetValue(Key),
             AIFile = parseResult.GetValue(AIFile),
             DummyDllFolder = parseResult.GetValue(DummyDllFolder),
+            Overwrite = parseResult.GetValue(Overwrite),
             Input = parseResult.GetRequiredValue(Input),
             Output = parseResult.GetRequiredValue(Output)
         };

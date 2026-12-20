@@ -34,6 +34,7 @@ $Watched = @(
     'AnimeStudio/OodleHelper.cs'            # SR Oodle decompression
     'AnimeStudio/AssetsHelper.cs'           # AssetMap / CABMap
     'AnimeStudio/AssetMap.cs'
+    'AnimeStudio/ILogger.cs'                # "[Info] ..." line format parsed by Honkai Studio
     'AnimeStudio/Classes/Texture.cs'
     'AnimeStudio/Classes/Texture2D.cs'
     'AnimeStudio/Classes/Sprite.cs'

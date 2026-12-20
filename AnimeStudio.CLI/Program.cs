@@ -156,6 +156,7 @@ namespace AnimeStudio.CLI
                 assetsManager.Silent = o.Silent;
                 assetsManager.Game = game;
                 assetsManager.SpecifyUnityVersion = o.UnityVersion;
+                Exporter.Overwrite = o.Overwrite; // Fork: --overwrite
                 o.Output.Create();
 
                 if (o.Key != default)
@@ -204,10 +205,39 @@ namespace AnimeStudio.CLI
                             Logger.Error("No assets match the filters");
                             return 1;
                         }
+
+                        // Fork: the map stores absolute Source paths and they are opened as is (the input
+                        // folder is not used to find them), so a moved game or a map from another machine
+                        // would only log one read error per bundle.
+                        var missingSources = files.Where(x => !File.Exists(x)).ToArray();
+                        if (missingSources.Length == files.Length)
+                        {
+                            Logger.Error($"Map sources not found (game moved, or map built on another machine?): rebuild the map. First missing: {missingSources[0]}");
+                            return 1;
+                        }
+                        if (missingSources.Length > 0)
+                        {
+                            Logger.Warning($"{missingSources.Length} of {files.Length} map sources not found, skipped (first: {missingSources[0]}). Rebuild the map if the game was updated.");
+                            files = files.Except(missingSources).ToArray();
+                        }
                     }
                     else
                     {
                         Task.Run(() => AssetsHelper.BuildAssetMap(files, o.MapName, game, o.Output.FullName, o.MapType, classTypeFilter, o.NameFilter, o.ContainerFilter)).Wait();
+
+                        // Fork: BuildAssetMap catches its own errors and only logs a warning; exit 1 instead of 0.
+                        var mapExtension = o.MapType switch
+                        {
+                            ExportListType.XML => ".xml",
+                            ExportListType.JSON => ".json",
+                            ExportListType.MessagePack => ".map",
+                            _ => null
+                        };
+                        if (AssetsHelper.AssetMapFailed || (mapExtension != null && !File.Exists(Path.Combine(o.Output.FullName, o.MapName + mapExtension))))
+                        {
+                            Logger.Error("AssetMap build failed, see the warning above");
+                            return 1;
+                        }
                     }
                 }
                 if (o.MapOp.HasFlag(MapOpType.Both))

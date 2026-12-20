@@ -40,6 +40,11 @@ Changes to shared files (keep them small):
   - `AnimeStudio/BundleFile.cs`: the temp file for bundles over 512 MB decompressed gets a unique name.
   - `AnimeStudio.CLI/App.config`, `Settings.cs`, `Program.cs`: the `mapThreads` setting.
   - `AnimeStudio.CLI/AnimeStudio.CLI.csproj`: `ServerGarbageCollection` on (server GC).
+- Exit code of a failed AssetMap build: `BuildAssetMap` in `AnimeStudio/AssetsHelper.cs` catches its errors and
+  only logs a warning; one `// Fork:` line in that `catch` sets `AssetsHelper.AssetMapFailed` (declared in
+  `AssetsHelper.Parallel.cs`), which `Program.cs` checks.
+- CLI usability (`AnimeStudio.CLI/` only, each edit marked `// Fork:`): input checks and plain errors,
+  `--overwrite`, a short `--game` help line and error, comments in filter files, map source check.
 
 ## Using the CLI
 
@@ -66,12 +71,26 @@ Where the bundles are (the HoYoPlay launcher installs under `C:\Program Files\Ho
 Point the CLI at these folders, not at the whole install (the other `StreamingAssets` folders are audio / video).
 
 - `--types` accepts `Texture2D Sprite` or `Texture2D,Sprite`. `Type:Parse` / `Type:Export` / `Type:Both` sets
-  the flags per type.
+  the flags per type. An unknown entry logs `[Error] <entry> has invalid format, skipping...` and is skipped;
+  the run goes on with the valid ones (exit code 0). Only when no entry is valid does the run stop (exit 1).
 - `--names <regex...>` and `--containers <regex...>` filter by asset name / container path (case-insensitive),
   or give a text file with one regex per line. Relative paths (filter files, `--map_name`) are resolved from the
   current folder, not from the exe's folder. A single value ending in `.txt` that does not exist is an error
   ("Filter file not found"), not a regex.
-- `--group_assets ByType|ByContainer|BySource|None` sets the output folder layout. `--silent` hides the log.
+- Filter file format: one regex per line, matched case-insensitively anywhere in the name / container (anchor
+  with `^` / `$`); an asset is kept when any line matches. Blank lines and lines starting with `#` (after
+  optional spaces) are skipped. A line that is not a valid regex prints
+  `[Warning] <file> line <n>: invalid regex, skipped: ...` and the run goes on without it. Lines are used as
+  they are, so a trailing space is part of the regex.
+- `--group_assets ByType|ByContainer|BySource|None` sets the output folder layout.
+- Existing files are never replaced by default: an asset whose output file already exists is skipped (counted
+  in "assets skipped"). Use an **empty output folder** for each export, or pass `--overwrite` to replace files
+  left by an earlier run. Within one run the first file written under a name stays (a picture's Texture2D and
+  Sprite share a name), with or without `--overwrite`.
+- `--silent` only mutes the log while bundles are being loaded: the `[Info] Loading <file>` lines, progress and
+  the errors / warnings of a bundle that fails to load. Everything else still prints: `Scanning for files...`,
+  `Found N files`, the map build's `[i/N] Processed <file>` lines, the `[i/N] Exporting <type>: <name>` lines,
+  `Finished exporting ...` / `Nothing exported.` and every error from the CLI's own checks.
 - Speed: `types` in `AnimeStudio.CLI.dll.config` now parses only picture-related types (faster, less RAM); pass
   `--types` to enable others. PNGs are encoded with zlib level 3 (faster, slightly bigger files). For art that is
   not in a sprite atlas, `--types Texture2D` alone avoids decoding each picture twice (Sprite and Texture2D).
@@ -89,6 +108,10 @@ AnimeStudio.CLI.exe "<HSR install>\StarRail_Data\StreamingAssets\Asb\Windows" ou
 name / container filters also apply to the map. To export only the bundles that a map lists for a filter, load
 it back (XML or MessagePack) with `--map_op Load,AssetMap --map_type XML --map_name out\maps\sr_assets.xml`.
 
+`--map_name` means two things: when **building** it is a bare name (`sr_assets`): the CLI adds the extension
+of `--map_type` and writes `<output folder>\sr_assets.xml`. When **loading** it is the path of the map file,
+extension included (`out\maps\sr_assets.xml`), relative to the current folder.
+
 Run `AnimeStudio.CLI.exe --help` for every option. Settings that have no flag (texture conversion, image format,
 file logging) are in `AnimeStudio.CLI.dll.config` next to the exe.
 
@@ -105,6 +128,14 @@ file logging) are in `AnimeStudio.CLI.dll.config` next to the exe.
 
 Tested: a single SR file exports in about 1 s with a map, against 5 to 40 minutes when the CLI has to scan every
 bundle without one. The comma form `Load,AssetMap` parses and works.
+
+With `Load,AssetMap` the bundles to open come from the map, not from the input folder: the map stores each
+bundle's **absolute** `Source` path as it was when the map was built, and those paths are opened as they are.
+The input folder must still exist, but it is not used to find the bundles. So a map is tied to one machine and
+one install folder: after moving the game, or with a map built elsewhere, rebuild it. If none of the matched
+sources exist, the CLI prints `Map sources not found (game moved, or map built on another machine?): rebuild
+the map` and exits 1. If only some are missing (for example after a game update), it warns, skips them and
+exports the rest; rebuild the map after each game update.
 
 #### HI3: targeted picture export
 
@@ -126,7 +157,7 @@ The first command writes `out\maps\bh3_assets.map` (once per game version). Meas
 391 avatar, 735 stigmata, 821 weapon, 533 quest boss icons), identical by name and size to the same folders of
 a full export. The full export without the filter took 35 min and produced 115,527 PNGs (21.7 GB).
 
-Naming notes for the tool that sorts the output (Honkai Creator, not this repo):
+Naming notes for the tool that sorts the output (Honkai Studio, not this repo):
 
 - Stigmata icons are `S<gen><letters>_<1|2|3>`: 1 / 2 / 3 = top / middle / bottom piece (some sets have a single
   piece). The letters count like A..Z then AA..ZZ, and after `S4ZZ` comes `S5AA`. The newest at the time of
@@ -231,17 +262,40 @@ wide. BH3 cards are about 500 to 960 px wide (300 to 600 KB each).
 
 ### Known issues
 
-- `--silent` does not hide the `[Info] Nothing exported.` lines, so logs of a full scan get very long.
+- `--silent` does not hide the per-bundle `[Info] Nothing exported.` / `Finished exporting ...` lines (see
+  `--silent` above), so logs of a full scan get very long.
+- The `[i/N] Exporting <type>: <name>` counter is per bundle: it restarts at `[0/N]` for every bundle opened, `N`
+  is the number of matching assets in that bundle, and `i` counts the files written so far (not the asset
+  index). There is no overall counter for an export; count the `[Info] Loading ` lines against the number of
+  bundles instead.
+- With `--types Texture2D Sprite` and `--group_assets ByContainer` (or `None`), nearly every picture logs
+  `1 assets skipped` in its bundle's summary line: its Texture2D and its Sprite get the same file name in the
+  same folder, the first one is written and the second is skipped as an existing file. This is expected, nothing
+  is missing. (`ByType` writes them to separate `Texture2D\` and `Sprite\` folders instead.)
 - An SR export **without** a map wrote all its files and then hung (no output, high RAM) and had to be killed.
   Always use a map for SR.
 
 ### Exit codes
 
-`0` = success, non-zero = failure (usage/parse errors such as a missing or invalid `--game`, and runtime errors such
-as an unhandled exception while loading or exporting). Common mistakes print one error line and exit non-zero:
-input path not found, no bundles found in the input folder, no assets match the filters, no valid `--types`,
-AssetMap not found or unreadable (for example `--map_type XML` on a `.map` file), filter file not found. A single
-asset that fails to export is logged but does not change the exit code.
+`0` = success, `1` = failure. Exit code 1, with one error line (no stack trace) unless noted:
+
+- Usage errors, reported by the command-line parser before anything runs (the error, then the `--help` text):
+  missing input / output path, missing or unknown `--game` (`Invalid game: ...`), unknown option, invalid value
+  for an option (`--map_op`, `--map_type`, `--group_assets`, `--export_type`, `--key`), invalid regex given
+  directly to `--names` / `--containers`, filter file not found (a single value ending in `.txt`).
+- Input path not found.
+- `--map_op Load,AssetMap`: AssetMap not found; AssetMap unreadable (for example `--map_type XML` on a `.map`
+  file); none of the map's matched source bundles exist on disk (`Map sources not found ...`).
+- No valid `--types` entry.
+- No files in the input folder (except when loading a map).
+- No assets match the filters (map load, or an export where no bundle had a matching asset).
+- `--map_op AssetMap`: the map build failed (logged as `[Warning] AssetMap was not build, ...` then
+  `[Error] AssetMap build failed, see the warning above`), or the map file was not written.
+- Any other unhandled exception (the .NET exception and stack trace are printed).
+
+Exit code 0, with a log line, for problems that do not stop the run: an invalid `--types` entry next to valid
+ones (skipped), an invalid regex line in a filter file (skipped), some map sources missing (skipped), a bundle
+that cannot be read (skipped), a single asset that fails to export, files skipped because they already exist.
 
 ## Merging upstream
 
@@ -277,6 +331,7 @@ Conflicts to expect:
 - If upstream adds a new project reference to `AnimeStudio.CLI`, `AnimeStudio` or `AnimeStudio.Utility` that
   points at a removed project, restore that project (`git checkout upstream/master -- <folder>`) rather than
   editing core code.
+- Check the lines in "Output lines Honkai Studio parses" (below) are still printed as listed.
 
 Then `git commit`, push, and check the CI build passes before tagging a release.
 
@@ -290,7 +345,9 @@ git push origin master --tags
 The workflow builds, checks the output (CLI, config, `CNKeys.json`, `AnimeStudio.Ooz.dll`, SkiaSharp, bundled
 runtime), copies `FORK.md` and `filters/` next to the exe, and creates a GitHub Release with
 `AnimeStudio-CLI-<tag>-win-x64.zip` and its `.sha256`. Every other
-push uploads the same zip as a workflow artifact only.
+push uploads the same zip as a workflow artifact only. `AnimeStudio.CLI.exe --version` prints the tag
+(`v2026.12.17`), or the short commit for a non-tag build: the workflow passes it as `InformationalVersion` (a
+local build without it prints upstream's `1.1.0+<commit>`).
 
 Local build (needs the .NET 10 SDK):
 
@@ -312,10 +369,28 @@ Upstream changes to these matter for BH3 / SR picture export (same list as in `t
   `AnimeStudio/Extensions/Texture2DConverter.cs`, `Texture2DExtensions.cs`, `ImageExtensions.cs`,
   `AnimeStudio.Utility/SpriteHelper.cs`
 - CLI: everything in `AnimeStudio.CLI/`
+- Log format: `AnimeStudio/ILogger.cs` (see "Output lines Honkai Studio parses")
 - Build: `AnimeStudio/AnimeStudio.csproj`, `AnimeStudio.Utility/AnimeStudio.Utility.csproj`, `Directory.Build.props`
+
+## Output lines Honkai Studio parses
+
+Honkai Studio (`animestudio/` package) reads the CLI's output line by line. These lines must survive upstream
+merges word for word; after a merge, check their sources below still produce them:
+
+| Line | Used for (Honkai Studio) | Produced by |
+|---|---|---|
+| `[Info] [<i>/<N>] Processed <bundle>` (matched as `\[(\d+)/(\d+)\] Processed `) | AssetMap build progress (`gamelib.py`, `_asset_map`) | `AnimeStudio/AssetsHelper.cs` (`ForEachLoadedBundle`, serial build) and `AnimeStudio/AssetsHelper.Parallel.cs` (`ForEachLoadedBundleCollect`) |
+| lines starting with `[Info] Loading ` (one per bundle opened) | export progress (`gamelib.py`) | `AnimeStudio/AssetsManager.cs` (`Logger.Info($"Loading {reader.FullPath}")`) |
+| the `[<Level>] <message>` prefix itself | both of the above | `ConsoleLogger` in `AnimeStudio/ILogger.cs` |
+| lines starting with `Invalid game`, `Option '...' is required`, `Required argument missing`, `Unrecognized command`, `Cannot parse argument`, `System.<...>Exception`, `Unhandled exception` (case-insensitive) | failure detection besides the exit code (`cli.py`, `FAILURE`); such a line right after an `[Error] ...` line is ignored | `AnimeStudio.CLI/Components/CommandLine.cs` (`--game` validator), the System.CommandLine package's parse errors, the `catch` in `AnimeStudio.CLI/Program.cs` (`Console.WriteLine(e)`) |
+
+Honkai Studio also relies on the exit code (non-zero = failure), on the AssetMap being written as
+`<output>\<map_name>.xml`, on `--group_assets ByContainer` folders and on the `Source` elements of an XML map
+(it counts the bundles a map lists). It does not pass `--silent`: with it, the `[Info] Loading ` lines it counts
+would not print.
 
 ## Python tools (names and library)
 
 The Python scripts that name and sort the extracted pictures (HI3 tables decrypted from the data cache, SR
-character names, the library builder) now live in Honkai Creator, under `animestudio/tools/`. Its `animestudio/`
+character names, the library builder) now live in Honkai Studio, under `animestudio/tools/`. Its `animestudio/`
 package also pins the release, installs it and wraps the CLI.
